@@ -1,7 +1,9 @@
 .svTable {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    // Scroll the header and rows together, including when columns are resized.
+    display: grid;
+    grid-template-rows: auto 1fr;
+    overflow: auto;
+    scroll-padding: 48px 0;
     cursor: pointer;
     user-select: none;
 
@@ -26,6 +28,11 @@
     }
 
     .svTableHeader {
+        position: sticky;
+        top: 0;
+        z-index: 1; // Keep translucent text in fixed results below the header.
+        overflow: clip; // Keep the last resize handle from widening the scroll area.
+        background: var(--vscode-editor-background);
         display: grid;
         grid-auto-rows: 33px;
         color: rgb(139, 139, 139);
@@ -36,11 +43,8 @@
     }
 
     .svTableBody {
-        flex: 1 1;
         display: grid;
         grid-auto-rows: 22px;
-        overflow: auto;
-        scroll-padding: 48px 0;
 
         .svTableRow {
             grid-column: 1 / -1;
