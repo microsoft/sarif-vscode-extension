@@ -180,9 +180,9 @@ export function parseLocation(result: Result, loc?: Location) {
 
 export function parseMessage(result: Result, message: Message): [string, string | undefined] {
     const _message = result._rule?.messageStrings?.[message.id ?? -1] ?? message;
-    const textMessage = format(_message.text, message.arguments) ?? '—';
-    const markdownMessage = format(_message.markdown, message.arguments); // No '—', leave undefined if empty.
-    return [textMessage, markdownMessage]
+    const textMessage = format(_message.text || message.text, message.arguments) ?? '—';
+    const markdownMessage = format(_message.markdown || message.markdown, message.arguments); // No '—', leave undefined if empty.
+    return [textMessage, markdownMessage];
 }
 
 // Improve: `result` purely used for `_run.artifacts`.

@@ -90,16 +90,15 @@ interface DetailsProps { result: Result, height: IObservableValue<number> }
                                                                         [artifactTextDescription, ] = parseMessage(result, artifactDescription);
                                                                     }
                                                                     const [uri, ] = parseArtifactLocation(result, artifactLocation);
-                                                                    
-                                                                    return <>
+                                                                    return <Fragment key={i}>
                                                                         <a key={i} href="#" className="ellipsis" title={uri}
                                                                             onClick={e => {
                                                                                 e.preventDefault(); // Cancel # nav.
                                                                                 postSelectArtifact(result, ploc);
                                                                             }}>
-                                                                            {uri?.file ?? '-'}
-                                                                        </a>&nbsp;{artifactTextDescription ?? ''}<br/>
-                                                                    </>;
+                                                                            {artifactTextDescription ? `${artifactTextDescription} - ` : ''}{uri?.file ?? '-'}
+                                                                        </a><br/>
+                                                                    </Fragment>;
                                                                 }) ?? <span>—</span>}
                                                             </span>
                             <span>Log</span>				<a href="#" title={decodeFileUri(result._log._uri)}
