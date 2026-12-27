@@ -147,7 +147,6 @@
     },
     "devDependencies": {
         "@actions/core": "1.9.1",
-        "@actions/github": "2.1.1",
         "@types/follow-redirects": "1.8.0",
         "@types/mocha": "2.2.48",
         "@types/mock-require": "2.0.0",
