@@ -5,6 +5,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 const proxyquire = require('proxyquire').noCallThru();
 
@@ -72,5 +75,103 @@ describe('activateFixes', () => {
             'Dismiss - Used in Tests',
             'Dismiss - Won\'t Fix',
         ]);
+    });
+
+    describe('applyFix', () => {
+        let tmp: string;
+        let workspaceDir: string;
+        let outsideDir: string;
+
+        beforeEach(() => {
+            tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sarif-fix-'));
+            workspaceDir = path.join(tmp, 'workspace');
+            outsideDir = path.join(tmp, 'outside');
+            fs.mkdirSync(workspaceDir);
+            fs.mkdirSync(outsideDir);
+            fs.writeFileSync(path.join(workspaceDir, 'inside.txt'), '');
+            fs.writeFileSync(path.join(outsideDir, 'secret.txt'), '');
+            fs.symlinkSync(outsideDir, path.join(workspaceDir, 'link'), 'junction');
+            fs.mkdirSync(path.join(workspaceDir, 'd1', 'd2'), { recursive: true });
+            fs.symlinkSync(path.join(workspaceDir, 'd1', 'd2'), path.join(workspaceDir, 'deep'), 'junction');
+            fs.mkdirSync(path.join(workspaceDir, 'outside'));
+            fs.writeFileSync(path.join(workspaceDir, 'outside', 'secret.txt'), ''); // Decoy that a symlink-first resolution of `deep/../..` would land on.
+        });
+
+        afterEach(() => {
+            fs.unlinkSync(path.join(workspaceDir, 'link'));
+            fs.unlinkSync(path.join(workspaceDir, 'deep'));
+            fs.unlinkSync(path.join(workspaceDir, 'inside.txt'));
+            fs.unlinkSync(path.join(workspaceDir, 'outside', 'secret.txt'));
+            fs.unlinkSync(path.join(outsideDir, 'secret.txt'));
+            [path.join(workspaceDir, 'outside'), path.join(workspaceDir, 'd1', 'd2'), path.join(workspaceDir, 'd1'), workspaceDir, outsideDir, tmp].forEach(dir => fs.rmdirSync(dir));
+        });
+
+        async function assertRejected(target: string) {
+            const opened: string[] = [];
+            let applied = false;
+            const toUri = (fsPath: string) => ({ scheme: 'file', fsPath, toString: () => fsPath });
+            const { applyFix } = proxyquire('./index.activateFixes', {
+                'vscode': {
+                    CodeAction: class {},
+                    WorkspaceEdit: class { replace() { /* no-op */ } },
+                    workspace: {
+                        workspaceFolders: [{ uri: toUri(workspaceDir) }],
+                        openTextDocument: async (uri: { fsPath: string }) => { opened.push(uri.fsPath); return { getText: () => '' }; },
+                        applyEdit: () => { applied = true; },
+                    },
+                },
+                './getOriginalDoc': { getOriginalDoc: async () => undefined },
+                './index.activateGithubAnalyses': { getInitializedGitApi: async () => undefined },
+                './regionToSelection': { driftedRegionToSelection: () => undefined },
+            });
+            const inside = path.join(workspaceDir, 'inside.txt');
+            const fix = {
+                artifactChanges: [inside, target].map(uri => ({
+                    artifactLocation: { uri },
+                    replacements: [{ insertedContent: { text: 'x' } }],
+                })),
+            };
+            const baser = { translateArtifactToLocal: async (uri: string) => toUri(uri) };
+
+            await assert.rejects(applyFix(fix, { _run: {} }, baser, {}), /outside the workspace/);
+            assert.deepStrictEqual(opened, [inside]);
+            assert.strictEqual(applied, false);
+        }
+
+        it('refuses to apply fixes outside the workspace', async () => {
+            await assertRejected(path.join(outsideDir, 'secret.txt'));
+            await assertRejected(path.join(workspaceDir, '..', 'outside', 'secret.txt'));
+        });
+
+        it('refuses to apply fixes through symlinks that leave the workspace', async () => {
+            await assertRejected(path.join(workspaceDir, 'link', 'secret.txt'));
+            await assertRejected([workspaceDir, 'deep', '..', '..', 'outside', 'secret.txt'].join(path.sep));
+        });
+
+        it('applies diffs only to repositories inside the workspace', async () => {
+            const applied: string[] = [];
+            let repoRoot = path.join(workspaceDir, 'link'); // Symlinked repository root that leaves the workspace.
+            const { applyFix } = proxyquire('./index.activateFixes', {
+                'vscode': {
+                    CodeAction: class {},
+                    Uri: { parse: (p: string) => p },
+                    workspace: {
+                        workspaceFolders: [{ uri: { scheme: 'file', fsPath: workspaceDir } }],
+                        fs: { writeFile: async () => undefined, delete: async () => undefined },
+                    },
+                },
+                './getOriginalDoc': { getOriginalDoc: async () => undefined },
+                './index.activateGithubAnalyses': {
+                    getInitializedGitApi: async () => ({ repositories: [{ rootUri: { scheme: 'file', fsPath: repoRoot }, apply: async () => { applied.push(repoRoot); } }] }),
+                },
+                './regionToSelection': { driftedRegionToSelection: () => undefined },
+            });
+            const fix = { properties: { diff: 'patch' } };
+
+            await assert.rejects(applyFix(fix, { _run: {} }, {}, {}), /outside the workspace/);
+            repoRoot = workspaceDir;
+            await applyFix(fix, { _run: {} }, {}, {});
+            assert.deepStrictEqual(applied, [workspaceDir]);
+        });
     });
 });
