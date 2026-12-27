@@ -30,6 +30,7 @@
     .svTableHeader {
         position: sticky;
         top: 0;
+        z-index: 1; // Keep translucent text in fixed results below the header.
         overflow: clip; // Keep the last resize handle from widening the scroll area.
         background: var(--vscode-editor-background);
         display: grid;
