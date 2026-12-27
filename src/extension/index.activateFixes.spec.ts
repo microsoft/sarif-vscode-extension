@@ -77,6 +77,31 @@ describe('activateFixes', () => {
         ]);
     });
 
+    it('shows an error and does not mark the result fixed when a fix is refused', async () => {
+        let provider: any;
+        const errors: string[] = [];
+        const resultsFixed: string[] = [];
+        const { activateFixes } = proxyquire('./index.activateFixes', {
+            'vscode': {
+                CodeAction: class {},
+                CodeActionKind: { QuickFix: {} },
+                languages: { registerCodeActionsProvider: (_selector: unknown, value: unknown) => { provider = value; return {}; } },
+                window: { showErrorMessage: (message: string) => { errors.push(message); } },
+                workspace: { getWorkspaceFolder: () => undefined },
+            },
+            './getOriginalDoc': { getOriginalDoc: async () => undefined },
+            './index.activateGithubAnalyses': { getInitializedGitApi: async () => ({ repositories: [{ rootUri: { scheme: 'virtual', path: '/repo', with: (change: Record<string, unknown>) => ({ ...change }) } }] }) },
+            './regionToSelection': { driftedRegionToSelection: () => undefined },
+        });
+        activateFixes([], { resultsFixed } as any, {} as any);
+
+        const resolved = await provider.resolveCodeAction({ result: { _id: [0, 0, 0] }, fix: { properties: { diff: 'patch' } } });
+
+        assert.strictEqual(resolved, undefined);
+        assert.deepStrictEqual(errors, ['Unable to apply fix: Fix target repository is outside the workspace.']);
+        assert.deepStrictEqual(resultsFixed, []);
+    });
+
     describe('applyFix', () => {
         let tmp: string;
         let workspaceDir: string;

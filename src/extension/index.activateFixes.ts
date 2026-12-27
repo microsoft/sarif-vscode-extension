@@ -4,7 +4,7 @@
 
 import { diffChars } from 'diff';
 import { Fix, Result } from 'sarif';
-import { CodeAction, CodeActionKind, Diagnostic, Disposable, languages, OutputChannel, Uri, workspace, WorkspaceEdit } from 'vscode';
+import { CodeAction, CodeActionKind, Diagnostic, Disposable, languages, OutputChannel, Uri, window, workspace, WorkspaceEdit } from 'vscode';
 import { parseArtifactLocation } from '../shared';
 import { getOriginalDoc } from './getOriginalDoc';
 import { driftedRegionToSelection } from './regionToSelection';
@@ -49,7 +49,12 @@ export function activateFixes(disposables: Disposable[], store: Pick<Store, 'ana
                 if (command) return undefined; // VS Code will execute the command on our behalf.
 
                 if (fix) {
-                    await applyFix(fix, result, baser, store);
+                    try {
+                        await applyFix(fix, result, baser, store);
+                    } catch (error) {
+                        window.showErrorMessage(`Unable to apply fix: ${error instanceof Error ? error.message : error}`);
+                        return undefined;
+                    }
                 }
 
                 store.resultsFixed.push(JSON.stringify(result._id));
