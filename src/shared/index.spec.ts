@@ -3,7 +3,7 @@
 
 import assert from 'assert';
 import { Log, ReportingDescriptor, Result, Run } from 'sarif';
-import { augmentLog, decodeFileUri, effectiveLevel } from '.';
+import { augmentLog, decodeFileUri, effectiveLevel, sanitizeLinkUri } from '.';
 import './extension';
 
 describe('augmentLog', () => {
@@ -173,6 +173,28 @@ describe('decodeFileUri', () => {
 
     it(`does not affect other uri schemes`, () => {
         assert.strictEqual(decodeFileUri('sarif://programmers.stackexchange.com/x/y?a=b#123'), 'sarif://programmers.stackexchange.com/x/y?a=b#123');
+    });
+});
+
+describe('sanitizeLinkUri', () => {
+    it('allows http and https links', () => {
+        assert.strictEqual(sanitizeLinkUri('https://example.com/a?b=c'), 'https://example.com/a?b=c');
+        assert.strictEqual(sanitizeLinkUri('HTTP://example.com'), 'HTTP://example.com');
+    });
+
+    it('blocks other schemes', () => {
+        for (const uri of [
+            'command:workbench.action.openSettings',
+            ' command:workbench.action.openSettings',
+            'vscode://vscode.git/clone?url=https://example.com',
+            'javascript:alert(1)',
+            'file:///etc/passwd',
+            'https:example.com',
+            '',
+            undefined,
+        ]) {
+            assert.strictEqual(sanitizeLinkUri(uri), '#');
+        }
     });
 });
 

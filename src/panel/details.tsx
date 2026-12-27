@@ -9,19 +9,11 @@ import * as React from 'react';
 import { Component, Fragment } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Location, Result, StackFrame, ThreadFlowLocation } from 'sarif';
-import { parseArtifactLocation, parseLocation, decodeFileUri } from '../shared';
+import { parseArtifactLocation, parseLocation, decodeFileUri, sanitizeLinkUri } from '../shared';
 import './details.scss';
 import './index.scss';
 import { postRemoveResultFixed, postSelectArtifact, postSelectLog } from './indexStore';
 import { List, Tab, TabPanel, renderMessageTextWithEmbeddedLinks } from './widgets';
-
-// ReactMarkdown blocks `vscode:` and `command:` URIs by default. This is a workaround.
-// vscode scheme: https://code.visualstudio.com/api/references/vscode-api#window.registerUriHandler
-// command scheme: https://code.visualstudio.com/api/extension-guides/command#command-uris
-function uriTransformer(uri: string) {
-    if (uri.startsWith('vscode:') || uri.startsWith('command:')) return uri;
-    return ReactMarkdown.uriTransformer(uri);
-}
 
 type TabName = 'Info' | 'Analysis Steps';
 
@@ -46,7 +38,7 @@ interface DetailsProps { result: Result, resultsFixed: string[], height: IObserv
             const desc = result?._rule?.fullDescription ?? result?._rule?.shortDescription;
             if (!desc) return '—';
             return desc.markdown
-                ? <ReactMarkdown className="svMarkDown" source={desc.markdown} transformLinkUri={uriTransformer} />
+                ? <ReactMarkdown className="svMarkDown" source={desc.markdown} transformLinkUri={sanitizeLinkUri} />
                 : renderMessageTextWithEmbeddedLinks(desc.text, result, vscode.postMessage);
         };
 
@@ -78,10 +70,10 @@ interface DetailsProps { result: Result, resultsFixed: string[], height: IObserv
                         </div>}
                         <div className="svDetailsMessage">
                             {result._markdown
-                                ? <ReactMarkdown className="svMarkDown" source={result._markdown} transformLinkUri={uriTransformer} />
+                                ? <ReactMarkdown className="svMarkDown" source={result._markdown} transformLinkUri={sanitizeLinkUri} />
                                 : renderMessageTextWithEmbeddedLinks(result._message, result, vscode.postMessage)}</div>
                         <div className="svDetailsGrid">
-                            <span>Rule Id</span>			{helpUri ? <a href={helpUri} target="_blank" rel="noopener noreferrer">{result.ruleId}</a> : <span>{result.ruleId}</span>}
+                            <span>Rule Id</span>			{helpUri ? <a href={sanitizeLinkUri(helpUri)} target="_blank" rel="noopener noreferrer">{result.ruleId}</a> : <span>{result.ruleId}</span>}
                             <span>Rule Name</span>			<span>{result._rule?.name ?? '—'}</span>
                             <span>Rule Description</span>	<span>{renderRuleDesc(result)}</span>
                             <span>Level</span>				<span>{result.level}</span>
@@ -121,7 +113,7 @@ interface DetailsProps { result: Result, resultsFixed: string[], height: IObserv
                                                     const href = value
                                                         .replace('api.github.com/repos', 'github.com')
                                                         .replace('/code-scanning/alerts', '/security/code-scanning');
-                                                    return <a href={href}>{href}</a>;
+                                                    return <a href={sanitizeLinkUri(href)}>{href}</a>;
                                                 }
                                                 if (value === null)
                                                     return '—';
