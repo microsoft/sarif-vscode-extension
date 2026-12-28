@@ -35,6 +35,21 @@ describe('ResultTableStore', () => {
         assert.deepStrictEqual(resultTableStore3.visibleColumns.map((col) => col.name), ['Line', 'File']);
     });
 
+    it('sorts messages by visible text and keeps case-only ties in input order', () => {
+        const messages = ['    Zebra', 'Alpha', 'alpha', 'Bravo'];
+        const results = messages.map(_message => ({ ...resultsSource.results[0], _message }));
+        const store = new ResultTableStore('Rule', () => 'Docs', { results, resultsFixed: [] }, filtersSource, selection);
+        const rows = store.rowItems.slice();
+
+        store.toggleSort('Message');
+        store.sort(rows);
+        assert.deepStrictEqual(rows.map(row => row.item._message), ['Alpha', 'alpha', 'Bravo', '    Zebra']);
+
+        store.toggleSort('Message');
+        store.sort(rows);
+        assert.deepStrictEqual(rows.map(row => row.item._message), ['    Zebra', 'Bravo', 'Alpha', 'alpha']);
+    });
+
     it('only shows dismissal actions for numeric GitHub alert numbers', () => {
         const resultTableStore = new ResultTableStore('File', result => result._relativeUri, resultsSource, filtersSource, selection);
         const resultId = ['log', 0, 0];
