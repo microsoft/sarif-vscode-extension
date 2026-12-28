@@ -223,6 +223,11 @@ export function decodeFileUri(uriString: string) {
     return uriString;
 }
 
+// Links from SARIF logs are untrusted. Only allow web links so schemes such as `command:` or `vscode:` cannot be invoked.
+export function sanitizeLinkUri(uri: string | undefined) {
+    return uri && /^https?:\/\//i.test(uri) ? uri : '#';
+}
+
 export type Visibility = 'visible' | false; // Undefined will not round-trip.
 
 export const filtersRow: Record<string, Record<string, Visibility>> = {
