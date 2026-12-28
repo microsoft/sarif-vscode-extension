@@ -30,7 +30,8 @@ export class ResultTableStore<G> extends TableStore<Result, G> {
     private columnsPermanent = [
         new Column<Result>('Line', 50, result => result._region?.startLine?.toString() ?? '—', result => result._region?.startLine ?? 0),
         new Column<Result>('File', 250, result => result._relativeUri ?? ''),
-        new Column<Result>('Message', 300, result => result._message ?? ''),
+        // The table collapses indentation, so it shouldn't sort ahead of the visible message.
+        new Column<Result>('Message', 300, result => result._message?.trimStart() ?? ''),
     ]
     private columnsOptional = [
         new Column<Result>('Baseline', 100, result => result.baselineState ?? ''),

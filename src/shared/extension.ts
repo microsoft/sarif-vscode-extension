@@ -39,12 +39,15 @@ Object.defineProperty(Array.prototype, 'removeFirst', {
     }
 });
 
+// Ignore case but keep accents distinct. Reuse the collator across table sorts.
+const collator = new Intl.Collator(undefined, { sensitivity: 'accent' });
+
 Array.prototype.sortBy = function<T>(selector: Selector<T>, descending = false) {
     this.sort((a, b) => {
         const aa = selector(a);
         const bb = selector(b);
         const invert = descending ? -1 : 1;
-        if (typeof aa === 'string' && typeof bb === 'string') return invert * aa.localeCompare(bb);
+        if (typeof aa === 'string' && typeof bb === 'string') return invert * collator.compare(aa, bb);
         if (typeof aa === 'number' && typeof bb === 'number') return invert * (aa - bb);
         return 0;
     });
