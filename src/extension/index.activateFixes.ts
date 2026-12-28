@@ -4,7 +4,7 @@
 
 import { diffChars } from 'diff';
 import { Fix, Result } from 'sarif';
-import { CodeAction, CodeActionKind, Diagnostic, Disposable, languages, OutputChannel, Uri, workspace, WorkspaceEdit } from 'vscode';
+import { CodeAction, CodeActionKind, Diagnostic, Disposable, languages, OutputChannel, Uri, window, workspace, WorkspaceEdit } from 'vscode';
 import { parseArtifactLocation } from '../shared';
 import { getOriginalDoc } from './getOriginalDoc';
 import { driftedRegionToSelection } from './regionToSelection';
@@ -12,6 +12,7 @@ import { ResultDiagnostic } from './resultDiagnostic';
 import { Store } from './store';
 import { UriRebaser } from './uriRebaser';
 import { getInitializedGitApi } from './index.activateGithubAnalyses';
+import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 
@@ -48,7 +49,12 @@ export function activateFixes(disposables: Disposable[], store: Pick<Store, 'ana
                 if (command) return undefined; // VS Code will execute the command on our behalf.
 
                 if (fix) {
-                    await applyFix(fix, result, baser, store);
+                    try {
+                        await applyFix(fix, result, baser, store);
+                    } catch (error) {
+                        window.showErrorMessage(`Unable to apply fix: ${error instanceof Error ? error.message : error}`);
+                        return undefined;
+                    }
                 }
 
                 store.resultsFixed.push(JSON.stringify(result._id));
@@ -82,6 +88,22 @@ class DismissCodeAction extends CodeAction {
     }
 }
 
+// Collapses `..` lexically (as VS Code does before editing), then compares real paths
+// so symlinks inside the workspace cannot point fixes at files outside it.
+async function isInWorkspace(uri: Uri) {
+    if (uri.scheme !== 'file') return !!workspace.getWorkspaceFolder(uri.with({ path: path.posix.normalize(uri.path) }));
+    const target = await fs.promises.realpath(path.resolve(uri.fsPath)).catch(() => undefined);
+    if (!target) return false;
+    for (const folder of workspace.workspaceFolders ?? []) {
+        if (folder.uri.scheme !== 'file') continue;
+        const root = await fs.promises.realpath(folder.uri.fsPath).catch(() => undefined);
+        if (!root) continue;
+        const relative = path.relative(root, target);
+        if (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) return true;
+    }
+    return false;
+}
+
 export async function applyFix(fix: Fix, result: Result, baser: UriRebaser, store: Pick<Store, 'analysisInfo'>, outputChannel?: OutputChannel) {
     // Some fixes are injected as raw diffs. If so, apply them directly.
     const diff = fix.properties?.diff;
@@ -94,13 +116,17 @@ export async function applyFix(fix: Fix, result: Result, baser: UriRebaser, stor
         if (!git) {
             throw new Error('Unable to initialize Git API.');
         }
+        const repository = git.repositories[0];
+        if (!repository || !await isInWorkspace(repository.rootUri)) {
+            throw new Error('Fix target repository is outside the workspace.');
+        }
         // save diff to a temp file
         const filePath = path.join(os.tmpdir(), `${(new Date()).getTime()}.patch`);
         try {
             await workspace.fs.writeFile(Uri.parse(filePath), Buffer.from(diff, 'utf-8'));
             // TODO assume exactly one repository, which will usually be the case for codespaces.
             // All the situations we need to handle right now are single repository.
-            await git?.repositories[0].apply(filePath);
+            await repository.apply(filePath);
             outputChannel?.appendLine('diff applied.');
         } finally {
             await workspace.fs.delete(Uri.parse(filePath));
@@ -116,6 +142,9 @@ export async function applyFix(fix: Fix, result: Result, baser: UriRebaser, stor
 
         const localUri = await baser.translateArtifactToLocal(artifactUri, uriBase);
         if (!localUri) continue;
+        if (!await isInWorkspace(localUri)) {
+            throw new Error(`Fix target is outside the workspace: ${localUri.toString()}`);
+        }
         outputChannel?.appendLine(`Applying fix to ${localUri.toString()}`);
 
         const currentDoc = await workspace.openTextDocument(localUri);
