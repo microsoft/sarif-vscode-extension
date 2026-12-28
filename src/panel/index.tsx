@@ -12,6 +12,7 @@ import { Details } from './details';
 import { FilterKeywordContext } from './filterKeywordContext';
 import './index.scss';
 import { IndexStore, postLoad, postRefresh } from './indexStore';
+import { locationLabel } from './locationLabel';
 import { ResultTable } from './resultTable';
 import { RowItem } from './tableStore';
 import { Checkrow, Icon, Popover, ResizeHandle, Tab, TabPanel } from './widgets';
@@ -80,10 +81,10 @@ export { DetailsLayouts } from './details.layouts';
                     <Tab name={store.tabs[0]} count={store.resultTableStoreByLocation.groupsFilteredSorted.length}>
                         <ResultTable store={store.resultTableStoreByLocation} onClearFilters={() => store.clearFilters()}
                             renderGroup={(title: string) => {
-                                const {pathname} = new URL(title, 'file:');
+                                const { file, path } = locationLabel(title);
                                 return <>
-                                    <span>{pathname.file || 'No Location'}</span>
-                                    <span className="ellipsis svSecondary">{pathname.path}</span>
+                                    <span>{file || 'No Location'}</span>
+                                    <span className="ellipsis svSecondary">{path}</span>
                                 </>;
                             }} />
                     </Tab>
