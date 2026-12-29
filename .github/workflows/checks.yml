@@ -32,7 +32,9 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm ci
+          npm i --no-save @microsoft/eslint-formatter-sarif@3.1.0
 
       - name: Run eslint
         id: eslint
