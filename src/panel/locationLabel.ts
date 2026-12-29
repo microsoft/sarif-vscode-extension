@@ -19,3 +19,22 @@ export function locationLabel(uri: string) {
     // Split first so an escaped slash in a file name can't change its directory.
     return { file: decodeLabel(pathname.file), path: decodeLabel(pathname.path) };
 }
+
+export function locationPath(uri?: string) {
+    if (!uri) return '-';
+    // Keep drive letters and leading ../ segments intact for paths without a URL scheme.
+    if (/^[a-z][a-z\d+.-]+:\//i.test(uri)) {
+        try {
+            const { protocol, host, pathname } = new URL(uri);
+            const path = decodeLabel(pathname);
+            if (protocol !== 'file:') return path;
+            if (host) return '//' + host + path;
+            // Firefox can drop the host of a file URL. Only strip the slash for local drives.
+            if (/^file:\/\/[^/]/i.test(uri)) return path;
+            return path.replace(/^\/([a-z]:\/)/i, '$1');
+        } catch {
+            // Fall back to the reported path for malformed URLs.
+        }
+    }
+    return decodeLabel(uri.split(/[?#]/, 1)[0]) || '-';
+}
