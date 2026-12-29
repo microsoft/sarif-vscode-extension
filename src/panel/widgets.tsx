@@ -6,7 +6,7 @@ import { observer } from 'mobx-react';
 import * as React from 'react';
 import { Component, CSSProperties, PureComponent, ReactNode } from 'react';
 import { Result } from 'sarif';
-import { Visibility } from '../shared';
+import { sanitizeLinkUri, Visibility } from '../shared';
 import { FilterKeywordContext } from './filterKeywordContext';
 import { postSelectArtifact } from './indexStore';
 import './widgets.scss';
@@ -263,7 +263,7 @@ export function renderMessageTextWithEmbeddedLinks(text: string, result: Result,
                     if (i % 2 === 0) return item;
                     const [, text, id] = item.match(rxLink)!; // Safe since it was split by the same RegExp.
                     return isNaN(+id)
-                        ? <a key={i} tabIndex={-1} href={id}>{text}</a>
+                        ? <a key={i} tabIndex={-1} href={sanitizeLinkUri(id)}>{text}</a>
                         : <a key={i} tabIndex={-1} href="#" onClick={e => {
                             e.preventDefault(); // Don't leave a # in the url.
                             e.stopPropagation();

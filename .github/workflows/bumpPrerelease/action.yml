@@ -1,6 +1,6 @@
 name: 'Bump Prerelease'
 runs:
-  using: 'node12'
+  using: 'node24'
   main: 'index.js'
 outputs:
   version:

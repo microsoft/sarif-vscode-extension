@@ -68,7 +68,11 @@
         }
         &.svSelected:focus {
             outline: none !important;
-            .svTableRow.svItemSelected { background: var(--vscode-list-activeSelectionBackground); }
+            .svTableRow.svItemSelected {
+                background: var(--vscode-list-activeSelectionBackground);
+                color: var(--vscode-list-activeSelectionForeground);
+                .codicon { color: var(--vscode-list-activeSelectionIconForeground, inherit); }
+            }
         }
     }
 }
