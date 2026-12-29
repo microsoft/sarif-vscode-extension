@@ -13,6 +13,7 @@ import { parseArtifactLocation, parseLocation, decodeFileUri, sanitizeLinkUri } 
 import './details.scss';
 import './index.scss';
 import { postRemoveResultFixed, postSelectArtifact, postSelectLog } from './indexStore';
+import { locationPath } from './locationLabel';
 import { List, Tab, TabPanel, renderMessageTextWithEmbeddedLinks } from './widgets';
 
 type TabName = 'Info' | 'Analysis Steps';
@@ -83,12 +84,12 @@ interface DetailsProps { result: Result, resultsFixed: string[], height: IObserv
                                                                 {result.locations?.map((loc, i) => {
                                                                     const ploc = loc.physicalLocation;
                                                                     const [uri] = parseArtifactLocation(result, ploc?.artifactLocation);
-                                                                    return <a key={i} href="#" className="ellipsis" title={uri}
+                                                                    return <a key={i} href="#" title={uri}
                                                                         onClick={e => {
                                                                             e.preventDefault(); // Cancel # nav.
                                                                             postSelectArtifact(result, ploc);
                                                                         }}>
-                                                                        {uri?.file ?? '-'}
+                                                                        {locationPath(uri)}
                                                                     </a>;
                                                                 }) ?? <span>—</span>}
                                                             </span>
