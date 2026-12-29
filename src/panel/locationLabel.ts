@@ -26,8 +26,12 @@ export function locationPath(uri?: string) {
     if (/^[a-z][a-z\d+.-]+:\//i.test(uri)) {
         try {
             const { protocol, host, pathname } = new URL(uri);
-            const share = protocol === 'file:' && host ? '//' + host : '';
-            return share + decodeLabel(pathname);
+            const path = decodeLabel(pathname);
+            if (protocol !== 'file:') return path;
+            if (host) return '//' + host + path;
+            // Firefox can drop the host of a file URL. Only strip the slash for local drives.
+            if (/^file:\/\/[^/]/i.test(uri)) return path;
+            return path.replace(/^\/([a-z]:\/)/i, '$1');
         } catch {
             // Fall back to the reported path for malformed URLs.
         }

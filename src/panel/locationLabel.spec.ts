@@ -42,6 +42,13 @@ describe('locationPath', () => {
         assert.strictEqual(locationPath('docs/100%/report%FF.txt'), 'docs/100%/report%FF.txt');
     });
 
+    it('drops the leading slash only for local file URIs with a drive letter', () => {
+        assert.strictEqual(locationPath('file:///c%3A/my%20docs/notes.md'), 'c:/my docs/notes.md');
+        assert.strictEqual(locationPath('file:///D:/repo/notes.md'), 'D:/repo/notes.md');
+        assert.strictEqual(locationPath('file://server/C:/notes.md'), '//server/C:/notes.md');
+        assert.strictEqual(locationPath('https://example.org/C:/notes.md'), '/C:/notes.md');
+    });
+
     it('shows a placeholder when the location has no URI', () => {
         assert.strictEqual(locationPath(undefined), '-');
         assert.strictEqual(locationPath(''), '-');
