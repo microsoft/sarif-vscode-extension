@@ -147,7 +147,6 @@
     },
     "devDependencies": {
         "@actions/core": "1.11.1",
-        "@actions/github": "2.1.1",
         "@microsoft/eslint-formatter-sarif": "3.1.0",
         "@types/follow-redirects": "1.8.0",
         "@types/mocha": "2.2.48",
@@ -205,5 +204,10 @@
         "vscode-codicons": "0.0.2",
         "vscode-extension-telemetry": "0.1.6",
         "vscode-uri": "2.1.2"
+    },
+    "overrides": {
+        "domutils": "^4.1.0",
+        "glob@13": "^14.0.6",
+        "minimatch@10": "^11.0.8"
     }
 }
