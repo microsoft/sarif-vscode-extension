@@ -293,6 +293,23 @@ describe('activateFixes', () => {
             }
         });
 
+        it('retries briefly locked patch files before removing the directory', async () => {
+            let patchPath!: string;
+            let unlinkAttempts = 0;
+            const apply = rawDiffApplier(async filePath => { patchPath = filePath; }, workspaceDir, {
+                ...fs.promises,
+                async unlink(filePath) {
+                    if (++unlinkAttempts === 1) throw Object.assign(new Error('patch is temporarily locked'), { code: 'EBUSY' });
+                    await fs.promises.unlink(filePath);
+                },
+            });
+
+            await apply();
+
+            assert.strictEqual(unlinkAttempts, 2);
+            assert(!fs.existsSync(path.dirname(patchPath)));
+        });
+
         it('does not create a patch if the temporary directory cannot be verified', async () => {
             const before = fs.readdirSync(tmp);
             const apply = rawDiffApplier(async () => assert.fail('Git should not be called'), workspaceDir, fs.promises, async () => {
@@ -317,16 +334,35 @@ describe('activateFixes', () => {
             await assert.rejects(getPatchTempRoot(), /Unable to verify private permissions/);
         }).timeout(30000);
 
-        it('accepts separate Windows rules for root access and inheritance', async function () {
-            if (process.platform !== 'win32') this.skip();
+        function setPrivateWindowsAcl(directory: string, ...grants: string[]) {
             const account = execFileSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
             const sid = /S-1-(?:\d+-)*\d+/.exec(account);
             if (!sid) throw new Error('Unable to read the current Windows SID.');
-            execFileSync('icacls.exe', [outsideDir, '/grant', `*${sid[0]}:(M)`, `*${sid[0]}:(OI)(CI)(IO)(F)`]);
-            execFileSync('icacls.exe', [outsideDir, '/inheritance:r']);
+            execFileSync('icacls.exe', [directory, '/grant', ...grants.map(grant => `*${sid[0]}:${grant}`)]);
+            execFileSync('icacls.exe', [directory, '/inheritance:r']);
+        }
+
+        it('accepts separate Windows rules for root access and inheritance', async function () {
+            if (process.platform !== 'win32') this.skip();
+            setPrivateWindowsAcl(outsideDir, '(M)', '(OI)(CI)(IO)(F)');
             const { getPatchTempRoot } = proxyquire('./quickFixTempRoot', { 'os': { tmpdir: () => outsideDir } });
 
             assert.strictEqual(await getPatchTempRoot(), await fs.promises.realpath(outsideDir));
+        }).timeout(15000);
+
+        it('applies and cleans up a patch under an inheritable Windows Modify grant', async function () {
+            if (process.platform !== 'win32') this.skip();
+            setPrivateWindowsAcl(outsideDir, '(OI)(CI)(M)');
+            const { getPatchTempRoot } = proxyquire('./quickFixTempRoot', { 'os': { tmpdir: () => outsideDir } });
+            const diff = '--- a/example.txt\n+++ b/example.txt\n@@ -1 +1 @@\n-before\n+after\n';
+            let patchPath!: string;
+            const apply = rawDiffApplier(async filePath => {
+                patchPath = filePath;
+                assert.strictEqual(await fs.promises.readFile(filePath, 'utf8'), diff);
+            }, workspaceDir, fs.promises, getPatchTempRoot);
+
+            await apply(diff);
+            assert(!fs.existsSync(path.dirname(patchPath)));
         }).timeout(15000);
 
         it('rejects macOS allow ACLs on the temporary root or an ancestor', async function () {

@@ -18,7 +18,7 @@ if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)).DriveType -ne 'Fixed') {
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 # Current user, SYSTEM, Administrators, and TrustedInstaller.
 $trusted = @($user, 'S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
-$fullControl = [int][Security.AccessControl.FileSystemRights]::FullControl
+$modify = [int][Security.AccessControl.FileSystemRights]::Modify
 function Test-DirectoryAcl($directory) {
     if ($directory.Parent) { Test-DirectoryAcl $directory.Parent }
     if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
@@ -40,7 +40,7 @@ function Test-DirectoryAcl($directory) {
         if ($ace.SecurityIdentifier.Value -in $trusted) {
             # Require file and directory inheritance without NoPropagate; InheritOnly is fine.
             if ($ace.SecurityIdentifier.Value -eq $user -and ($flags -band 7) -eq 3 -and
-                ($ace.AccessMask -band $fullControl) -eq $fullControl) { $inheritsUserAccess = $true }
+                ($ace.AccessMask -band $modify) -eq $modify) { $inheritsUserAccess = $true }
             continue
         }
         # Allow read, execute, and add-child rights on ancestors, but not replacing existing children.

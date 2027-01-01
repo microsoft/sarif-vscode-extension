@@ -108,11 +108,18 @@ async function isInWorkspace(uri: Uri) {
 }
 
 async function cleanUpPatch(remove: (target: string) => Promise<void>, target: string) {
-    try {
-        await remove(target);
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-            console.warn('Unable to clean up a quick-fix temporary path:', error);
+    for (let retries = 2; ; retries--) {
+        try {
+            await remove(target);
+            return;
+        } catch (error) {
+            const { code } = error as NodeJS.ErrnoException;
+            if (code === 'ENOENT') return;
+            if (!retries || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES' && code !== 'ENOTEMPTY')) {
+                console.warn('Unable to clean up a quick-fix temporary path:', error);
+                return;
+            }
+            await new Promise(resolve => setTimeout(resolve, 50));
         }
     }
 }
