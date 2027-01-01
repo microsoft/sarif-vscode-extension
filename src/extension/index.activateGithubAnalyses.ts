@@ -11,7 +11,7 @@ import { authentication, ConfigurationTarget, Disposable, extensions, OutputChan
 import { augmentLog } from '../shared';
 import '../shared/extension';
 import { API, GitExtension, Repository } from './git';
-import { driverlessRules } from './loadLogs';
+import { driverlessRules, prepareLogForPanel } from './loadLogs';
 import { Panel } from './panel';
 import { isSpinning } from './statusBarItem';
 import { Store } from './store';
@@ -481,8 +481,7 @@ function errorToString(e: unknown) {
 
 function parseLog(logText: string, uri = 'file:///synthetic.sarif') {
     const log = JSON.parse(logText) as Log;
-    log._text = logText;
-    log._uri = uri;
+    prepareLogForPanel(log, uri);
     const primaryWorkspaceFolderUriString = workspace.workspaceFolders?.[0]?.uri.toString(true); // No trailing slash
     augmentLog(log, driverlessRules, primaryWorkspaceFolderUriString);
     return log;

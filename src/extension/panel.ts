@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
+import { randomBytes } from 'crypto';
 import { diffChars } from 'diff';
 import * as fs from 'fs';
 import jsonMap from 'json-source-map';
@@ -13,6 +14,11 @@ import { loadLogs } from './loadLogs';
 import { driftedRegionToSelection } from './regionToSelection';
 import { Store } from './store';
 import { UriRebaser } from './uriRebaser';
+
+function encodeAttribute(value: string) {
+    return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r/g, '&#13;');
+}
 
 export class Panel {
     private title = 'SARIF Result'
@@ -49,49 +55,49 @@ export class Panel {
         }
 
         const {context, basing, store} = this;
+        const out = `${context.extensionPath}/out`;
         const {webview} = this.panel = window.createWebviewPanel(
             'sarif', `${this.title}s`, { preserveFocus: true, viewColumn: ViewColumn.Two }, // ViewColumn.Besides steals focus regardless of preserveFocus.
             {
                 enableScripts: true,
-                localResourceRoots: [Uri.file('/'), ...'abcdefghijklmnopqrstuvwxyz'.split('').map(c => Uri.file(`${c}:`))],
+                localResourceRoots: [Uri.file(out)],
                 retainContextWhenHidden: true,
             }
         );
         this.panel.onDidDispose(() => this.panel = null);
 
-        const srcPanel = Uri.file(`${context.extensionPath}/out/panel.js`);
-        const srcInit = Uri.file(`${context.extensionPath}/out/init.js`);
+        const srcPanel = encodeAttribute(webview.asWebviewUri(Uri.file(`${out}/panel.js`)).toString());
+        const srcInit = encodeAttribute(webview.asWebviewUri(Uri.file(`${out}/init.js`)).toString());
+        const nonce = randomBytes(16).toString('base64');
         const defaultState = {
             version: 0,
             filtersRow,
             filtersColumn,
         };
 
-        // JSON.stringify emits double quotes. To not conflict, certain attribute values use single quotes.
         webview.html = `<!DOCTYPE html>
             <html lang="en">
             <head>
                 <meta charset="UTF-8">
                 <meta http-equiv="Content-Security-Policy" content="
                     default-src 'none';
-                    connect-src vscode-resource:;
-                    font-src    vscode-resource:;
+                    font-src    ${webview.cspSource};
                     img-src     data:;
-                    script-src  vscode-resource:;
-                    style-src   vscode-resource: 'unsafe-inline';
+                    script-src  'nonce-${nonce}';
+                    style-src   ${webview.cspSource} 'unsafe-inline';
                     ">
-                <meta name="storeState"        content='${JSON.stringify(Store.globalState.get('view', defaultState))}'>
-                <meta name="storeWorkspaceUri" content="${workspace.workspaceFolders?.[0]?.uri.toString() ?? ''}">
-                <meta name="storeBanner"       content='${store.banner}'>
+                <meta name="storeState"        content="${encodeAttribute(JSON.stringify(Store.globalState.get('view', defaultState)))}">
+                <meta name="storeWorkspaceUri" content="${encodeAttribute(workspace.workspaceFolders?.[0]?.uri.toString() ?? '')}">
+                <meta name="storeBanner"       content="${encodeAttribute(store.banner)}">
                 <style>
-                    code { font-family: ${workspace.getConfiguration('editor').get('fontFamily')} }
+                    code { font-family: var(--vscode-editor-font-family) }
                 </style>
             </head>
             <body>
                 <div id="error" style="display: none; padding: 10px;"></div>
                 <div id="root"></div>
-                <script src="${webview.asWebviewUri(srcPanel).toString()}"></script>
-                <script src="${webview.asWebviewUri(srcInit).toString()}"></script>
+                <script nonce="${nonce}" src="${srcPanel}"></script>
+                <script nonce="${nonce}" src="${srcInit}"></script>
             </body>
             </html>`;
 
@@ -226,7 +232,6 @@ export class Panel {
                 text: log._text,
                 uri: log._uri,
                 uriUpgraded: log._uriUpgraded,
-                webviewUri: log._text ? '' : this.panel?.webview.asWebviewUri(Uri.parse(log._uriUpgraded ?? log._uri, true)).toString(),
             })),
         };
     }

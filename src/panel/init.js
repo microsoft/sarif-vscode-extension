@@ -1,6 +1,7 @@
 const errorHandler = e => {
     const errorElement = document.getElementById('error')
-    errorElement.innerText = `Error: ${e.error.message}`;
+    const error = e.error ?? e.reason;
+    errorElement.innerText = `Error: ${error?.message ?? error ?? e.message}`;
     errorElement.style.display = 'block';
 }
 window.addEventListener('error', errorHandler);

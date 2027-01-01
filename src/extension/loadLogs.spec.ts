@@ -5,7 +5,9 @@
 
 import assert from 'assert';
 import { Log } from 'sarif';
+import { stub } from 'sinon';
 import { URI as Uri } from 'vscode-uri';
+import '../shared';
 import '../shared/extension';
 
 const proxyquire = require('proxyquire').noCallThru();
@@ -52,6 +54,73 @@ describe('loadLogs', () => {
         const { loadLogs } = proxyquire('./loadLogs', stubs);
         const logs = await loadLogs(uris) as Log[];
         assert.strictEqual(logs.every(log => log.version === '2.1.0'), true);
+    });
+
+    it('sends a normalized snapshot while keeping source metadata separate', async () => {
+        const source = {
+            ...files['/Double.sarif'],
+            _uri: 'provided-uri',
+            _uriUpgraded: 'provided-upgrade',
+            _jsonMap: {},
+            _text: 'provided-text',
+            _augmented: true,
+            _distinct: {},
+            properties: { _uri: 'property-bag-value' },
+            runs: [{
+                tool: { driver: { name: 'Test' } },
+                results: [{ message: { text: 'a'.repeat(1024 * 1024) }, suppressions: [{ state: 'accepted' }] }],
+            }],
+        };
+        const original = JSON.stringify(source, null, 2);
+        const { loadLogs } = proxyquire('./loadLogs', {
+            ...stubs,
+            fs: { readFileSync: () => original },
+        });
+        const uri = Uri.file('/Double.sarif');
+        const [log] = await loadLogs([uri]) as Log[];
+        const snapshot = JSON.parse(log._text);
+        assert.deepStrictEqual(snapshot, {
+            version: source.version,
+            $schema: 'https://schemastore.azurewebsites.net/schemas/json/sarif-2.1.0-rtm.5.json',
+            properties: source.properties,
+            runs: [{
+                tool: source.runs[0].tool,
+                results: [{ message: source.runs[0].results[0].message, suppressions: [{ status: 'accepted' }] }],
+            }],
+        });
+        assert.strictEqual(log._uri, uri.toString());
+        assert.strictEqual(log._uriUpgraded, undefined);
+        assert.strictEqual(log._jsonMap, undefined);
+        assert.deepStrictEqual(log.runs[0].results![0]._id, [uri.toString(), 0, 0]);
+    });
+
+    it('recovers from a serializer stack limit and skips only logs it cannot prepare', async () => {
+        const properties = { label: 'Quotes: "SARIF"', values: [null, true, { count: 2 }] };
+        const good = { version: '2.1.0', properties };
+        const bad = { version: '2.1.0', properties: { label: 'Unreadable' } };
+        const goodText = JSON.stringify(good);
+        const badText = JSON.stringify(bad);
+        const errors: string[] = [];
+        const { loadLogs } = proxyquire('./loadLogs', {
+            ...stubs,
+            fs: { readFileSync: (path: string) => path.endsWith('bad.sarif') ? badText : goodText },
+            vscode: { ...stubs.vscode, window: { showErrorMessage: (message: string) => errors.push(message) } },
+        });
+        const stringify = JSON.stringify;
+        const serializer = stub(JSON, 'stringify').callsFake(value => {
+            if (value?.properties?.label === properties.label) throw new RangeError('Stack limit');
+            if (value?.properties?.label === bad.properties.label) throw new TypeError('Cannot serialize');
+            return stringify(value);
+        });
+        let logs: Log[];
+        try {
+            logs = await loadLogs([Uri.file('/bad.sarif'), Uri.file('/good.sarif')]);
+        } finally {
+            serializer.restore();
+        }
+        assert.deepStrictEqual(logs.map(log => JSON.parse(log._text)), [good]);
+        assert.strictEqual(errors.length, 1);
+        assert(/Failed to prepare '.*bad\.sarif': TypeError: Cannot serialize/.test(errors[0]));
     });
 
     it('detects supported vs unsupported logs', async () => {

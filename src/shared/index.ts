@@ -21,7 +21,7 @@ export function findResult(logs: Log[], id: ResultId): Result | undefined {
 // I don't see a need for them in the long term (after the design phase).
 declare module 'sarif' {
     interface Log {
-        _text: string; // If downloaded from a source (such as api.github) that the WebView cannot reach.
+        _text: string; // Normalized SARIF before augmentation, for sending to the panel.
         _uri: string;
         _uriUpgraded?: string; // Only present if upgraded.
         _jsonMap?: JsonMap; // Only used by the "extension" side for navigating original SARIF sources. The "panel" side does not need this feature and thus does not use this field.
