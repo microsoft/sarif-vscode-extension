@@ -120,10 +120,9 @@ export class IndexStore {
                 const i = this.logs.findIndex(log => log._uri === uri);
                 if (i >= 0) this.logs.splice(i, 1);
             }
-            for (const {text, uri, uriUpgraded, webviewUri} of event.data.added) {
-                const log: Log = text
-                    ? JSON.parse(text)
-                    : await (await fetch(webviewUri)).json();
+            for (const {text, uri, uriUpgraded} of event.data.added) {
+                if (typeof text !== 'string' || !text) throw new Error('Missing SARIF log text.');
+                const log: Log = JSON.parse(text);
                 log._uri = uri;
                 log._uriUpgraded = uriUpgraded;
                 this.logs.push(log);

@@ -15,7 +15,6 @@ import { filtersColumn, filtersRow } from '../shared';
 import { log } from './mockLog';
 import * as path from 'path';
 
-global.fetch = async () => ({ json: async () => log }) as unknown as Promise<Response>;
 global.vscode = {
     postMessage: async (message: any) => {
         // console.log(`wv2ex message: ${JSON.stringify(message)}`)
@@ -32,6 +31,7 @@ export const mockVscodeTestFacing = {
     store: null as IndexStore | null,
     activateExtension: async (activate: Function) => {
         const context = {
+            extensionPath: path.join(__dirname, '..', '..'),
             globalState: new Map(),
             subscriptions: [],
         };
@@ -84,7 +84,7 @@ export const mockVscode = {
                 const spliceLogsData = {
                     command: 'spliceLogs',
                     removed: [],
-                    added: [{ uri: uriForRealFile.toString(true), webviewUri: 'anyValue' }]
+                    added: [{ uri: uriForRealFile.toString(true), text: JSON.stringify(log) }]
                 };
                 await mockVscodeTestFacing.store.onMessage({ data: spliceLogsData } as any);
             })();
@@ -93,7 +93,7 @@ export const mockVscode = {
                 onDidDispose: () => {},
                 reveal: () => {},
                 webview: {
-                    asWebviewUri: () => '',
+                    asWebviewUri: (uri: Uri) => uri,
                     onDidReceiveMessage: (f: Function) => mockVscodeTestFacing.panel_onDidReceiveMessage = f,
                     postMessage: async (message: any) => {
                         await mockVscodeTestFacing.store!.onMessage({ data: message } as any);

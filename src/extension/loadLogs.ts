@@ -45,6 +45,7 @@ export async function loadLogs(uris: Uri[], token?: { isCancellationRequested: b
     // and not as `file:///c:/folder/`    (toString(true /* skip encode */))
     const primaryWorkspaceFolderUriString = workspace.workspaceFolders?.[0]?.uri.toString();
     logsSupported.forEach(log => {
+        prepareLogForPanel(log, log._uri);
         // Only supporting single workspaces for now.
         augmentLog(log, driverlessRules, primaryWorkspaceFolderUriString);
     });
@@ -53,6 +54,19 @@ export async function loadLogs(uris: Uri[], token?: { isCancellationRequested: b
         window.showWarningMessage('Some log versions are newer than this extension.');
     }
     return logsSupported;
+}
+
+export function prepareLogForPanel(log: Log, uri: string) {
+    // Remove extension-owned fields before taking the pre-augmentation snapshot.
+    const input: Partial<Log> = log;
+    delete input._text;
+    delete input._uri;
+    delete input._uriUpgraded;
+    delete input._jsonMap;
+    delete input._augmented;
+    delete input._distinct;
+    log._text = JSON.stringify(log);
+    log._uri = uri;
 }
 
 export function normalizeSchema(schema: string): string {

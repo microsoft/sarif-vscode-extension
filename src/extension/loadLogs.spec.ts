@@ -6,6 +6,7 @@
 import assert from 'assert';
 import { Log } from 'sarif';
 import { URI as Uri } from 'vscode-uri';
+import '../shared';
 import '../shared/extension';
 
 const proxyquire = require('proxyquire').noCallThru();
@@ -52,6 +53,44 @@ describe('loadLogs', () => {
         const { loadLogs } = proxyquire('./loadLogs', stubs);
         const logs = await loadLogs(uris) as Log[];
         assert.strictEqual(logs.every(log => log.version === '2.1.0'), true);
+    });
+
+    it('sends a normalized snapshot while keeping source metadata separate', async () => {
+        const source = {
+            ...files['/Double.sarif'],
+            _uri: 'provided-uri',
+            _uriUpgraded: 'provided-upgrade',
+            _jsonMap: {},
+            _text: 'provided-text',
+            _augmented: true,
+            _distinct: {},
+            properties: { _uri: 'property-bag-value' },
+            runs: [{
+                tool: { driver: { name: 'Test' } },
+                results: [{ message: { text: 'a'.repeat(1024 * 1024) }, suppressions: [{ state: 'accepted' }] }],
+            }],
+        };
+        const original = JSON.stringify(source, null, 2);
+        const { loadLogs } = proxyquire('./loadLogs', {
+            ...stubs,
+            fs: { readFileSync: () => original },
+        });
+        const uri = Uri.file('/Double.sarif');
+        const [log] = await loadLogs([uri]) as Log[];
+        const snapshot = JSON.parse(log._text);
+        assert.deepStrictEqual(snapshot, {
+            version: source.version,
+            $schema: 'https://schemastore.azurewebsites.net/schemas/json/sarif-2.1.0-rtm.5.json',
+            properties: source.properties,
+            runs: [{
+                tool: source.runs[0].tool,
+                results: [{ message: source.runs[0].results[0].message, suppressions: [{ status: 'accepted' }] }],
+            }],
+        });
+        assert.strictEqual(log._uri, uri.toString());
+        assert.strictEqual(log._uriUpgraded, undefined);
+        assert.strictEqual(log._jsonMap, undefined);
+        assert.deepStrictEqual(log.runs[0].results![0]._id, [uri.toString(), 0, 0]);
     });
 
     it('detects supported vs unsupported logs', async () => {
