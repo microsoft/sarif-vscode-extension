@@ -11,24 +11,32 @@ import * as path from 'path';
 
 const proxyquire = require('proxyquire').noCallThru();
 
-function getCodeActions(properties?: Record<string, unknown>) {
+class CodeActionKind {
+    static readonly Empty = new CodeActionKind('');
+    static readonly QuickFix = new CodeActionKind('quickfix');
+
+    constructor(readonly value: string) {}
+
+    contains(other: CodeActionKind) {
+        return !this.value || this.value === other.value || other.value.startsWith(this.value + '.');
+    }
+}
+
+function getCodeActions(properties?: Record<string, unknown>, only?: CodeActionKind) {
     let provider: any;
     class CodeAction {
         command: unknown;
         diagnostics: unknown;
         readonly title: string;
 
-        constructor(title: string) {
+        constructor(title: string, readonly kind: CodeActionKind) {
             this.title = title;
         }
     }
     const { activateFixes } = proxyquire('./index.activateFixes', {
         'vscode': {
             CodeAction,
-            CodeActionKind: {
-                Empty: {},
-                QuickFix: {},
-            },
+            CodeActionKind,
             languages: {
                 registerCodeActionsProvider: (_selector: unknown, value: unknown) => {
                     provider = value;
@@ -51,6 +59,7 @@ function getCodeActions(properties?: Record<string, unknown>) {
     });
     activateFixes([], { resultsFixed: [] } as any, {} as any);
     return provider.provideCodeActions(undefined, undefined, {
+        only,
         diagnostics: [{
             result: {
                 properties,
@@ -75,6 +84,29 @@ describe('activateFixes', () => {
             'Dismiss - Used in Tests',
             'Dismiss - Won\'t Fix',
         ]);
+    });
+
+    it('returns only quick fixes when requested, including dismissal commands', () => {
+        const actions = getCodeActions({ 'github/alertNumber': 42 }, CodeActionKind.QuickFix);
+        assert.strictEqual(actions.length, 4);
+        assert(actions.every((action: { kind: CodeActionKind }) => CodeActionKind.QuickFix.contains(action.kind)));
+        assert.deepStrictEqual(actions.slice(1).map((action: { command: { command: string } }) => action.command.command), [
+            'sarif.alertDismissFalsePositive',
+            'sarif.alertDismissUsedInTests',
+            'sarif.alertDismissWontFix',
+        ]);
+    });
+
+    it('does not return quick fixes for unrelated or narrower action kinds', () => {
+        for (const kind of ['refactor', 'source', 'quickfix.someOtherProvider']) {
+            assert.deepStrictEqual(getCodeActions({ 'github/alertNumber': 42 }, new CodeActionKind(kind)), []);
+        }
+    });
+
+    it('includes all actions for an unrestricted action kind', () => {
+        const actions = getCodeActions({ 'github/alertNumber': 42 }, CodeActionKind.Empty);
+        assert.strictEqual(actions.length, 4);
+        assert(actions.every((action: { kind: CodeActionKind }) => CodeActionKind.QuickFix.contains(action.kind)));
     });
 
     it('shows an error and does not mark the result fixed when a fix is refused', async () => {
