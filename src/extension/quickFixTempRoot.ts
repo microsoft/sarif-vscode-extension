@@ -38,8 +38,8 @@ function Test-DirectoryAcl($directory) {
         if ($ace.AceQualifier -ne 'AccessAllowed') { continue }
         $flags = [int]$ace.AceFlags
         if ($ace.SecurityIdentifier.Value -in $trusted) {
-            # Inherit on both files and directories, without inheritance restrictions.
-            if ($ace.SecurityIdentifier.Value -eq $user -and ($flags -band 15) -eq 3 -and
+            # Require file and directory inheritance without NoPropagate; InheritOnly is fine.
+            if ($ace.SecurityIdentifier.Value -eq $user -and ($flags -band 7) -eq 3 -and
                 ($ace.AccessMask -band $fullControl) -eq $fullControl) { $inheritsUserAccess = $true }
             continue
         }
@@ -54,6 +54,18 @@ function Test-DirectoryAcl($directory) {
 }
 Test-DirectoryAcl ([IO.DirectoryInfo]::new($root))
 `;
+
+async function verifyMacDirectoryAcl(directory: string) {
+    const { stdout, stderr } = await promisify(execFile)('/bin/ls', ['-bden', '--', directory], {
+        env: { LC_ALL: 'C' }, timeout: 10000,
+    });
+    const [entry, ...rules] = stdout.trimEnd().split('\n');
+    // An @ marker can hide the + marker, so inspect the listed ACL entries either way.
+    if (stderr || !/^d[rwxstST-]{9}[+@]?[ \t]/.test(entry) || (entry[10] === '+' && rules.length === 0) ||
+        rules.some(rule => !/^\s*\d+: [\da-f-]{36}(?: inherited)? deny [a-z_,]+$/i.test(rule))) {
+        throw new Error('Unable to verify private permissions for the quick-fix temporary directory.');
+    }
+}
 
 export async function getPatchTempRoot() {
     const root = await fs.promises.realpath(os.tmpdir());
@@ -83,6 +95,7 @@ export async function getPatchTempRoot() {
                 ((stats.mode & 0o022) && !(stats.mode & 0o1000))) {
                 throw new Error('Unable to verify private permissions for the quick-fix temporary directory.');
             }
+            if (process.platform === 'darwin') await verifyMacDirectoryAcl(directory);
         }
     }
     return root;

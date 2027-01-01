@@ -303,15 +303,48 @@ describe('activateFixes', () => {
             assert.deepStrictEqual(fs.readdirSync(tmp), before);
         });
 
-        it('rejects a temporary root that grants other users write access', async () => {
+        it('accepts a private temporary root and rejects it after permissions are widened', async () => {
+            const { getPatchTempRoot } = proxyquire('./quickFixTempRoot', { 'os': { tmpdir: () => outsideDir } });
+            if (process.platform !== 'win32') fs.chmodSync(outsideDir, 0o700);
+            assert.strictEqual(await getPatchTempRoot(), fs.realpathSync(outsideDir));
+
             if (process.platform === 'win32') {
                 execFileSync('icacls.exe', [outsideDir, '/grant', '*S-1-5-32-545:(W)']);
             } else {
                 fs.chmodSync(outsideDir, 0o777);
             }
-            const { getPatchTempRoot } = proxyquire('./quickFixTempRoot', { 'os': { tmpdir: () => outsideDir } });
 
             await assert.rejects(getPatchTempRoot(), /Unable to verify private permissions/);
+        }).timeout(30000);
+
+        it('accepts separate Windows rules for root access and inheritance', async function () {
+            if (process.platform !== 'win32') this.skip();
+            const account = execFileSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
+            const sid = /S-1-(?:\d+-)*\d+/.exec(account);
+            if (!sid) throw new Error('Unable to read the current Windows SID.');
+            execFileSync('icacls.exe', [outsideDir, '/grant', `*${sid[0]}:(M)`, `*${sid[0]}:(OI)(CI)(IO)(F)`]);
+            execFileSync('icacls.exe', [outsideDir, '/inheritance:r']);
+            const { getPatchTempRoot } = proxyquire('./quickFixTempRoot', { 'os': { tmpdir: () => outsideDir } });
+
+            assert.strictEqual(await getPatchTempRoot(), fs.realpathSync(outsideDir));
         }).timeout(15000);
+
+        it('rejects macOS allow ACLs on the temporary root or an ancestor', async function () {
+            if (process.platform !== 'darwin') this.skip();
+            const { getPatchTempRoot } = proxyquire('./quickFixTempRoot', { 'os': { tmpdir: () => outsideDir } });
+            fs.chmodSync(outsideDir, 0o700);
+            execFileSync('/usr/bin/xattr', ['-w', 'org.sarif.quick-fix-test', 'test', outsideDir]);
+            const rule = 'everyone allow list';
+
+            assert.strictEqual(await getPatchTempRoot(), fs.realpathSync(outsideDir));
+            for (const directory of [outsideDir, tmp]) {
+                execFileSync('/bin/chmod', ['+a', rule, directory]);
+                try {
+                    await assert.rejects(getPatchTempRoot(), /Unable to verify private permissions/);
+                } finally {
+                    execFileSync('/bin/chmod', ['-a', rule, directory]);
+                }
+            }
+        }).timeout(30000);
     });
 });
