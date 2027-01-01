@@ -24,7 +24,10 @@ export function activateFixes(disposables: Disposable[], store: Pick<Store, 'ana
                 // context.only          │ context.triggerKind  │ remarks
                 // ──────────────────────┼──────────────────────┼────────
                 // undefined             │ Automatic=2          │ After document load.           Return all code actions.
-                // { value: 'quickFix' } │ Invoke=1             │ Before hover tooltip is shown. Return only specific code actions.
+                // { value: 'quickfix' } │ Invoke=1             │ Before hover tooltip is shown. Return only specific code actions.
+
+                // All actions offered by this provider resolve a diagnostic.
+                if (context.only && !context.only.contains(CodeActionKind.QuickFix)) return [];
 
                 const diagnostic = context.diagnostics[0] as ResultDiagnostic | undefined;
                 if (!diagnostic) return undefined;
@@ -78,7 +81,7 @@ class ResultQuickFix extends CodeAction {
 
 class DismissCodeAction extends CodeAction {
     constructor(diagnostic: Diagnostic, result: Result, command: string, reasonText: string) {
-        super(`Dismiss - ${reasonText}`, CodeActionKind.Empty);
+        super(`Dismiss - ${reasonText}`, CodeActionKind.QuickFix);
         this.diagnostics = [diagnostic]; // Note: VSCode does not use this to clear the diagnostic.
         this.command = {
             title: '', // Leaving empty as it is seemingly not used (yet required).
