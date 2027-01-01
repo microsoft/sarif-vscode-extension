@@ -59,7 +59,7 @@ describe('Results panel', () => {
         assert(!webview.html.includes('connect-src'));
         const scriptPolicy = /script-src\s+'nonce-([^']+)';/.exec(webview.html);
         assert(scriptPolicy);
-        const scripts = webview.html.match(/<script\b[^>]*>/g);
+        const scripts = webview.html.match(/<script\b[^>]*>/gi);
         assert.deepStrictEqual(scripts, ['panel.js', 'init.js'].map(asset =>
             `<script nonce="${scriptPolicy![1]}" src="${cspSource}/extension/out/${asset}?a=1&amp;b=2">`));
     });
