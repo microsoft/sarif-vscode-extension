@@ -13,20 +13,7 @@ function regionToSelection(doc: TextDocumentLike, region: Region | undefined) {
 
     const { byteOffset, startLine, charOffset } = region;
 
-    if (byteOffset !== undefined) {
-        // Assumes Hex editor view.
-        const byteLength = region.byteLength ?? 0;
-        const startColRaw = byteOffset % 16;
-        const endColRaw = (byteOffset + byteLength) % 16;
-        return new Selection(
-            Math.floor(byteOffset / 16),
-            10 + startColRaw + Math.floor(startColRaw / 2),
-            Math.floor((byteOffset + byteLength) / 16),
-            10 + endColRaw + Math.floor(endColRaw / 2),
-        );
-    }
-
-    if (startLine !== undefined) {
+    if (startLine !== undefined && startLine > 0) {
         const line = doc.lineAt(startLine - 1);
 
         // Translate from Region (1-based) to Range (0-based).
@@ -40,10 +27,23 @@ function regionToSelection(doc: TextDocumentLike, region: Region | undefined) {
         );
     }
 
-    if (charOffset !== undefined) {
+    if (charOffset !== undefined && charOffset >= 0) {
         return new Selection(
             doc.positionAt(charOffset),
             doc.positionAt(charOffset + (region.charLength ?? 0))
+        );
+    }
+
+    if (byteOffset !== undefined) {
+        // Only a binary region without text coordinates uses the hex editor view.
+        const byteLength = region.byteLength ?? 0;
+        const startColRaw = byteOffset % 16;
+        const endColRaw = (byteOffset + byteLength) % 16;
+        return new Selection(
+            Math.floor(byteOffset / 16),
+            10 + startColRaw + Math.floor(startColRaw / 2),
+            Math.floor((byteOffset + byteLength) / 16),
+            10 + endColRaw + Math.floor(endColRaw / 2),
         );
     }
 
