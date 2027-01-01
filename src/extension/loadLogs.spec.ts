@@ -5,6 +5,7 @@
 
 import assert from 'assert';
 import { Log } from 'sarif';
+import { stub } from 'sinon';
 import { URI as Uri } from 'vscode-uri';
 import '../shared';
 import '../shared/extension';
@@ -91,6 +92,35 @@ describe('loadLogs', () => {
         assert.strictEqual(log._uriUpgraded, undefined);
         assert.strictEqual(log._jsonMap, undefined);
         assert.deepStrictEqual(log.runs[0].results![0]._id, [uri.toString(), 0, 0]);
+    });
+
+    it('recovers from a serializer stack limit and skips only logs it cannot prepare', async () => {
+        const properties = { label: 'Quotes: "SARIF"', values: [null, true, { count: 2 }] };
+        const good = { version: '2.1.0', properties };
+        const bad = { version: '2.1.0', properties: { label: 'Unreadable' } };
+        const goodText = JSON.stringify(good);
+        const badText = JSON.stringify(bad);
+        const errors: string[] = [];
+        const { loadLogs } = proxyquire('./loadLogs', {
+            ...stubs,
+            fs: { readFileSync: (path: string) => path.endsWith('bad.sarif') ? badText : goodText },
+            vscode: { ...stubs.vscode, window: { showErrorMessage: (message: string) => errors.push(message) } },
+        });
+        const stringify = JSON.stringify;
+        const serializer = stub(JSON, 'stringify').callsFake(value => {
+            if (value?.properties?.label === properties.label) throw new RangeError('Stack limit');
+            if (value?.properties?.label === bad.properties.label) throw new TypeError('Cannot serialize');
+            return stringify(value);
+        });
+        let logs: Log[];
+        try {
+            logs = await loadLogs([Uri.file('/bad.sarif'), Uri.file('/good.sarif')]);
+        } finally {
+            serializer.restore();
+        }
+        assert.deepStrictEqual(logs.map(log => JSON.parse(log._text)), [good]);
+        assert.strictEqual(errors.length, 1);
+        assert(/Failed to prepare '.*bad\.sarif': TypeError: Cannot serialize/.test(errors[0]));
     });
 
     it('detects supported vs unsupported logs', async () => {

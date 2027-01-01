@@ -44,16 +44,23 @@ export async function loadLogs(uris: Uri[], token?: { isCancellationRequested: b
     // encoded as `file:///c%3A/folder/`  (toString(false /* encode */))
     // and not as `file:///c:/folder/`    (toString(true /* skip encode */))
     const primaryWorkspaceFolderUriString = workspace.workspaceFolders?.[0]?.uri.toString();
-    logsSupported.forEach(log => {
-        prepareLogForPanel(log, log._uri);
+    const logsPrepared = logsSupported.filter(log => {
+        const uri = log._uri;
+        try {
+            prepareLogForPanel(log, uri);
+        } catch (error) {
+            window.showErrorMessage(`Failed to prepare '${Uri.parse(uri, true).fsPath}': ${error}`);
+            return false;
+        }
         // Only supporting single workspaces for now.
         augmentLog(log, driverlessRules, primaryWorkspaceFolderUriString);
+        return true;
     });
 
     if (warnUpgradeExtension) {
         window.showWarningMessage('Some log versions are newer than this extension.');
     }
-    return logsSupported;
+    return logsPrepared;
 }
 
 export function prepareLogForPanel(log: Log, uri: string) {
@@ -65,8 +72,43 @@ export function prepareLogForPanel(log: Log, uri: string) {
     delete input._jsonMap;
     delete input._augmented;
     delete input._distinct;
-    log._text = JSON.stringify(log);
+    log._text = stringifyLog(log);
     log._uri = uri;
+}
+
+function stringifyLog(log: Log): string {
+    try {
+        return JSON.stringify(log);
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+    }
+
+    // Older runtimes can exhaust the call stack when serializing parsed JSON.
+    const chunks: string[] = [];
+    const pending: (string | { value: unknown })[] = [{ value: log }];
+    while (pending.length) {
+        const next = pending.pop()!;
+        if (typeof next === 'string') {
+            chunks.push(next);
+            continue;
+        }
+        const value = next.value;
+        if (typeof value !== 'object' || value === null) {
+            chunks.push(JSON.stringify(value) ?? 'null');
+            continue;
+        }
+        const isArray = Array.isArray(value);
+        const entries = Object.entries(value);
+        chunks.push(isArray ? '[' : '{');
+        pending.push(isArray ? ']' : '}');
+        for (let i = entries.length - 1; i >= 0; i--) {
+            const [key, child] = entries[i];
+            pending.push({ value: child });
+            if (!isArray) pending.push(`${JSON.stringify(key)}:`);
+            if (i > 0) pending.push(',');
+        }
+    }
+    return chunks.join('');
 }
 
 export function normalizeSchema(schema: string): string {
