@@ -7,6 +7,7 @@ import { Fix, Result } from 'sarif';
 import { CodeAction, CodeActionKind, Diagnostic, Disposable, languages, OutputChannel, Uri, window, workspace, WorkspaceEdit } from 'vscode';
 import { parseArtifactLocation } from '../shared';
 import { getOriginalDoc } from './getOriginalDoc';
+import { getPatchTempRoot } from './quickFixTempRoot';
 import { driftedRegionToSelection } from './regionToSelection';
 import { ResultDiagnostic } from './resultDiagnostic';
 import { Store } from './store';
@@ -14,7 +15,6 @@ import { UriRebaser } from './uriRebaser';
 import { getInitializedGitApi } from './index.activateGithubAnalyses';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as os from 'os';
 
 export function activateFixes(disposables: Disposable[], store: Pick<Store, 'analysisInfo' | 'resultsFixed'>, baser: UriRebaser) {
     disposables.push(languages.registerCodeActionsProvider('*',
@@ -107,6 +107,23 @@ async function isInWorkspace(uri: Uri) {
     return false;
 }
 
+async function cleanUpPatch(remove: (target: string) => Promise<void>, target: string) {
+    for (let retries = 2; ; retries--) {
+        try {
+            await remove(target);
+            return;
+        } catch (error) {
+            const { code } = error as NodeJS.ErrnoException;
+            if (code === 'ENOENT') return;
+            if (!retries || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES' && code !== 'ENOTEMPTY')) {
+                console.warn('Unable to clean up a quick-fix temporary path:', error);
+                return;
+            }
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+    }
+}
+
 export async function applyFix(fix: Fix, result: Result, baser: UriRebaser, store: Pick<Store, 'analysisInfo'>, outputChannel?: OutputChannel) {
     // Some fixes are injected as raw diffs. If so, apply them directly.
     const diff = fix.properties?.diff;
@@ -123,16 +140,17 @@ export async function applyFix(fix: Fix, result: Result, baser: UriRebaser, stor
         if (!repository || !await isInWorkspace(repository.rootUri)) {
             throw new Error('Fix target repository is outside the workspace.');
         }
-        // save diff to a temp file
-        const filePath = path.join(os.tmpdir(), `${(new Date()).getTime()}.patch`);
+        const directory = await fs.promises.mkdtemp(path.join(await getPatchTempRoot(), 'sarif-fix-'));
+        const filePath = path.join(directory, 'fix.patch');
         try {
-            await workspace.fs.writeFile(Uri.parse(filePath), Buffer.from(diff, 'utf-8'));
+            await fs.promises.writeFile(filePath, diff, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
             // TODO assume exactly one repository, which will usually be the case for codespaces.
             // All the situations we need to handle right now are single repository.
             await repository.apply(filePath);
             outputChannel?.appendLine('diff applied.');
         } finally {
-            await workspace.fs.delete(Uri.parse(filePath));
+            await cleanUpPatch(fs.promises.unlink, filePath);
+            await cleanUpPatch(fs.promises.rmdir, directory);
         }
         return;
     }
