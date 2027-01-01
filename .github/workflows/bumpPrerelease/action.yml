@@ -1,7 +1,0 @@
-name: 'Bump Prerelease'
-runs:
-  using: 'node24'
-  main: 'index.js'
-outputs:
-  version:
-    description: "The version of current npm package"
