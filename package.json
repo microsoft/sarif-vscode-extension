@@ -61,20 +61,6 @@
                     ],
                     "default": "prompt"
                 },
-                "sarif-viewer.updateChannel": {
-                    "description": "Specifies the type of updates the extension receives.",
-                    "type": "string",
-                    "enum": [
-                        "Default",
-                        "Insiders"
-                    ],
-                    "enumDescriptions": [
-                        "Default channel.",
-                        "Insiders channel. Receives upcoming features and bug fixes at a faster rate."
-                    ],
-                    "default": "Default",
-                    "scope": "application"
-                },
                 "sarif-viewer.githubCodeScanningInitialAlert": {
                     "description": "Specifies an initial alert to load into the UI on when the IDE starts. This is meant to be set programmatically.",
                     "type": "string",
@@ -148,7 +134,6 @@
     "devDependencies": {
         "@actions/core": "1.11.1",
         "@microsoft/eslint-formatter-sarif": "3.1.0",
-        "@types/follow-redirects": "1.8.0",
         "@types/mocha": "2.2.48",
         "@types/mock-require": "2.0.0",
         "@types/node": "10.12.21",
@@ -159,7 +144,6 @@
         "@types/sarif": "2.1.3",
         "@types/semver": "7.1.0",
         "@types/sinon": "9.0.4",
-        "@types/tmp": "0.1.0",
         "@types/url-join": "4.0.0",
         "@types/vscode": "1.57",
         "@typescript-eslint/eslint-plugin": "3.1.0",
@@ -190,8 +174,6 @@
         "@types/diff": "^5.0.2",
         "chokidar": "^3.3.0",
         "diff": "^3.5.1",
-        "follow-redirects": "1.16.2",
-        "https-proxy-agent": "5.0.0",
         "mobx": "5.15.4",
         "mobx-react": "6.1.8",
         "node-fetch": "2.6.7",
@@ -200,7 +182,6 @@
         "react-markdown": "^5.0.3",
         "semver": "7.8.6",
         "stream-meter": "^1.0.4",
-        "tmp": "0.2.7",
         "vscode-codicons": "0.0.2",
         "vscode-extension-telemetry": "0.1.6",
         "vscode-uri": "2.1.2"
