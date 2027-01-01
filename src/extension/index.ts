@@ -20,7 +20,6 @@ import { ResultDiagnostic } from './resultDiagnostic';
 import { activateSarifStatusBarItem } from './statusBarItem';
 import { Store } from './store';
 import * as Telemetry from './telemetry';
-import { update, updateChannelConfigSection } from './update';
 import { UriRebaser } from './uriRebaser';
 import { promises } from 'fs';
 import * as os from 'os';
@@ -121,15 +120,6 @@ export async function activate(context: ExtensionContext): Promise<Api> {
     activateGithubAnalyses(disposables, store, panel, outputChannel);
     activateGithubCommands(disposables, store, outputChannel);
     activateFixes(disposables, store, baser);
-
-    // Check for Updates
-    if (!isDebugOrTestMode) {
-        disposables.push(workspace.onDidChangeConfiguration(event => {
-            if (!event.affectsConfiguration(updateChannelConfigSection)) return;
-            update();
-        }));
-        update();
-    }
 
     // For now, we keep file watch functionality limited to the API.
     // After we're sure it's working well, consider also enabling it for files opened manually.

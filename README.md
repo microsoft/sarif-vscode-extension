@@ -25,6 +25,8 @@ If these changes adversely affect your project, please [let us know](https://git
 
 Install this extension from the [Extension Marketplace](https://code.visualstudio.com/docs/editor/extension-gallery) within Visual Studio Code.
 
+VS Code manages updates for [SARIF Viewer](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer). The legacy GitHub Insiders update channel has been retired; remove `sarif-viewer.updateChannel` from your settings. If you installed from a VSIX and aren't receiving updates, install the Marketplace version from the Extensions view and verify that auto-update is enabled for it.
+
 SARIF logs (`*.sarif`) can be opened several ways:
 * Open as a document. The **SARIF Results Panel** will automatically be shown.
 * Manually show the **SARIF Results Panel** with command `sarif.showPanel`. Then click "Open SARIF log". If logs are already open, open additional logs via the folder icon at the top of the **SARIF Results Panel**.
