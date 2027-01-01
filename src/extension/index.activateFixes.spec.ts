@@ -306,7 +306,7 @@ describe('activateFixes', () => {
         it('accepts a private temporary root and rejects it after permissions are widened', async () => {
             const { getPatchTempRoot } = proxyquire('./quickFixTempRoot', { 'os': { tmpdir: () => outsideDir } });
             if (process.platform !== 'win32') fs.chmodSync(outsideDir, 0o700);
-            assert.strictEqual(await getPatchTempRoot(), fs.realpathSync(outsideDir));
+            assert.strictEqual(await getPatchTempRoot(), await fs.promises.realpath(outsideDir));
 
             if (process.platform === 'win32') {
                 execFileSync('icacls.exe', [outsideDir, '/grant', '*S-1-5-32-545:(W)']);
@@ -326,7 +326,7 @@ describe('activateFixes', () => {
             execFileSync('icacls.exe', [outsideDir, '/inheritance:r']);
             const { getPatchTempRoot } = proxyquire('./quickFixTempRoot', { 'os': { tmpdir: () => outsideDir } });
 
-            assert.strictEqual(await getPatchTempRoot(), fs.realpathSync(outsideDir));
+            assert.strictEqual(await getPatchTempRoot(), await fs.promises.realpath(outsideDir));
         }).timeout(15000);
 
         it('rejects macOS allow ACLs on the temporary root or an ancestor', async function () {
@@ -336,7 +336,7 @@ describe('activateFixes', () => {
             execFileSync('/usr/bin/xattr', ['-w', 'org.sarif.quick-fix-test', 'test', outsideDir]);
             const rule = 'everyone allow list';
 
-            assert.strictEqual(await getPatchTempRoot(), fs.realpathSync(outsideDir));
+            assert.strictEqual(await getPatchTempRoot(), await fs.promises.realpath(outsideDir));
             for (const directory of [outsideDir, tmp]) {
                 execFileSync('/bin/chmod', ['+a', rule, directory]);
                 try {
